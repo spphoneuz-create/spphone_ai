@@ -2,15 +2,18 @@
 Mijoz xabariga AI orqali javob tayyorlaydi.
 Qidiruv natijalari (topilgan mahsulotlar) asosida tabiiy javob yozadi.
 
-Google Gemini API ishlatiladi (bepul tarif, karta talab qilinmaydi).
-Ishlashi uchun GEMINI_API_KEY kerak - aistudio.google.com dan bepul olinadi.
+Groq API ishlatiladi (bepul, tez, ishonchli).
+Ishlashi uchun GROQ_API_KEY kerak - console.groq.com dan bepul olinadi.
 """
 import os
 import requests
+from dotenv import load_dotenv
 
-GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY")
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash")
-GEMINI_URL = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
+load_dotenv()
+
+GROQ_API_KEY = os.environ.get("GROQ_API_KEY")
+GROQ_MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b")
+GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 
 SYSTEM_PROMPT = """Sen Instagram do'koni uchun mijozlarga javob beruvchi yordamchisan.
 Vazifang: mijoz savoliga qidiruv natijalari asosida qisqa, samimiy va aniq javob berish.
@@ -29,8 +32,8 @@ Qoidalar:
 
 
 def generate_reply(customer_message: str, found_products: list) -> str:
-    if not GEMINI_API_KEY:
-        raise RuntimeError("GEMINI_API_KEY sozlanmagan (.env faylini tekshiring)")
+    if not GROQ_API_KEY:
+        raise RuntimeError("GROQ_API_KEY sozlanmagan (.env faylini tekshiring)")
 
     if found_products:
         products_text = "\n".join(
@@ -46,19 +49,29 @@ Topilgan mahsulotlar:
 {products_text}"""
 
     payload = {
-        "system_instruction": {"parts": [{"text": SYSTEM_PROMPT}]},
-        "contents": [{"role": "user", "parts": [{"text": user_content}]}],
-        "generationConfig": {"temperature": 0.4, "maxOutputTokens": 300},
+        "model": GROQ_MODEL,
+        "messages": [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": user_content},
+        ],
+        "temperature": 0.4,
+        "max_tokens": 300,
     }
+
     resp = requests.post(
-        GEMINI_URL,
-        headers={"x-goog-api-key": GEMINI_API_KEY, "Content-Type": "application/json"},
+        GROQ_URL,
+        headers={
+            "Authorization": f"Bearer {GROQ_API_KEY}",
+            "Content-Type": "application/json",
+        },
         json=payload,
         timeout=20,
     )
-    resp.raise_for_status()
+    if not resp.ok:
+        raise RuntimeError(f"Groq xatosi ({resp.status_code}): {resp.text[:500]}")
+
     data = resp.json()
-    return data["candidates"][0]["content"]["parts"][0]["text"].strip()
+    return data["choices"][0]["message"]["content"].strip()
 
 
 if __name__ == "__main__":

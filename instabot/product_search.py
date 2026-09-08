@@ -86,7 +86,12 @@ class ProductCatalog:
         ).ratio()
         return 100 * (0.75 * overlap_score + 0.25 * whole_score)
 
-    def search(self, query: str, limit: int = 5, min_score: int = 45):
+    def search(self, query: str, limit: int = 5, min_score: int = 45, relative_margin: float = 15):
+        """
+        relative_margin: eng yuqori ball bilan solishtirganda shuncha balldan
+        ko'p farq qiladigan natijalar chiqarib tashlanadi (aloqasiz mahsulotlar
+        ro'yxatga tushib qolmasligi uchun).
+        """
         query_tokens = _normalize(query, drop_stopwords=True)
         if not query_tokens:
             return []
@@ -111,7 +116,16 @@ class ProductCatalog:
             if s >= min_score:
                 scored.append((s, self.products[i]))
         scored.sort(key=lambda x: -x[0])
-        return [{**p, "score": s} for s, p in scored[:limit]]
+
+        if not scored:
+            return []
+
+        # 3-bosqich: faqat eng yaxshi natijaga yaqin bo'lganlarni qoldiramiz -
+        # shu bilan mutlaqo boshqa modellar ro'yxatga aralashib qolmaydi
+        top_score = scored[0][0]
+        filtered = [(s, p) for s, p in scored if s >= top_score - relative_margin]
+
+        return [{**p, "score": s} for s, p in filtered[:limit]]
 
     def get_by_id(self, product_id: str):
         for p in self.products:
